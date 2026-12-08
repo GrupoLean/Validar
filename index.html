@@ -53,7 +53,10 @@
   .pv-b{display:flex;align-items:center;gap:6px;border:0;border-radius:8px;padding:8px 11px;background:#2F6FED;color:#fff;font:700 13px inherit;font-family:inherit;cursor:pointer}
   .pv-b svg{width:17px;height:17px}.pv-fs{background:#3A414B}
   .pv-hojas{max-height:80vh;overflow:auto;-webkit-overflow-scrolling:touch;padding:12px;display:flex;flex-direction:column;align-items:center;gap:10px}
-  .pv-hojas canvas{background:#fff;max-width:100%;height:auto;border-radius:3px;box-shadow:0 2px 10px rgba(0,0,0,.35)}
+  .pv-hoja{position:relative;max-width:100%}
+  .pv-hojas canvas{display:block;background:#fff;width:100%;height:auto;border-radius:3px;box-shadow:0 2px 10px rgba(0,0,0,.35)}
+  .pv-link{position:absolute;display:block;cursor:pointer;border-radius:2px}
+  .pv-link:hover{background:rgba(47,111,237,.12);outline:1px solid rgba(47,111,237,.5)}
   .pv-pn{color:#AAB3BF;font-size:12px;margin-top:-4px}
   .pv-carga{color:#AAB3BF;padding:60px 10px;text-align:center}
   .pv-full{position:fixed;inset:0;z-index:100;background:#1B2027;display:flex;flex-direction:column}
@@ -227,10 +230,11 @@ function mostrar(doc, k){
     (doc.saldo!=null ? '<div class="row"><span>Saldo pendiente</span><b>'+money(doc.saldo)+'</b></div>' : '') + '</div>';
   if(doc.anulado) html += '<p class="note" style="color:#b91c1c;font-weight:700">Este documento fue anulado por Grupo Σ LEAN y no tiene validez.</p>';
   if(doc.pdf && !doc.anulado){
-    html += '<div class="pdfv" id="pdfv"><div class="pv-bar"><span class="pv-nom">'+esc(doc.tipo+" "+doc.numero)+'</span><span class="pv-n" id="pv-n">Cargando…</span>' +
+    var enLinea = matchMedia("(max-width:640px)").matches;   // en el celular el PDF va a la vista; en la PC, los botones de siempre
+    if(enLinea) html += '<div class="pdfv" id="pdfv"><div class="pv-bar"><span class="pv-nom">'+esc(doc.tipo+" "+doc.numero)+'</span><span class="pv-n" id="pv-n">Cargando…</span>' +
       '<button class="pv-b" id="pv-bajar" title="Descargar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg><span>Descargar</span></button><button class="pv-b pv-fs" id="pv-fs" title="Pantalla completa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button></div>' +
       '<div class="pv-hojas" id="pv-hojas"><div class="pv-carga">Cargando el documento…</div></div></div>';
-    html += '<div class="pdfbox" id="pdfbox" style="display:none"><p>El documento PDF está listo para ser visualizado</p>' +
+    html += '<div class="pdfbox" id="pdfbox"'+(enLinea ? ' style="display:none"' : '')+'><p>El documento PDF está listo para ser visualizado</p>' +
       '<button class="btn b-open" id="abrir"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14 21 3"/></svg>Abrir PDF</button>' +
       '<button class="btn b-dl" id="bajar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>Descargar</button></div>';
   }
@@ -273,9 +277,10 @@ function mostrar(doc, k){
     const win = () => window.open("", "_blank");
     document.getElementById("abrir").onclick = async () => { const w = win(); const u = await obtener(); if(w) w.location = u; else location.href = u; };
     const bajar = async () => { const a=document.createElement("a"); a.href=await obtener(); a.download=doc.numero+".pdf"; a.click(); };
-    document.getElementById("bajar").onclick = bajar; document.getElementById("pv-bajar").onclick = bajar;
+    document.getElementById("bajar").onclick = bajar;
+    if(document.getElementById("pdfv")){ document.getElementById("pv-bajar").onclick = bajar;
     verEnLinea(obtener, doc).catch(e => { console.error(e);   // si el visor no puede, quedan los botones de siempre
-      document.getElementById("pdfv").remove(); document.getElementById("pdfbox").style.display = ""; });
+      document.getElementById("pdfv").remove(); document.getElementById("pdfbox").style.display = ""; }); }
   }
 }
 
@@ -292,8 +297,17 @@ async function verEnLinea(obtener, doc){
     cont.innerHTML = ""; const dpr = Math.min(2, window.devicePixelRatio || 1);
     for(let p = 1; p <= n; p++){
       const pg = await pdf.getPage(p), v1 = pg.getViewport({scale:1}), vp = pg.getViewport({scale: ancho / v1.width * dpr});
-      const cv = document.createElement("canvas"); cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height); cv.style.width = ancho + "px";
-      cont.appendChild(cv); if(n > 1){ const t = document.createElement("div"); t.className = "pv-pn"; t.textContent = "Hoja " + p + " de " + n; cont.appendChild(t); }
+      const cv = document.createElement("canvas"); cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height); cv.style.width = "100%";
+      const caja = document.createElement("div"); caja.className = "pv-hoja"; caja.style.width = ancho + "px"; caja.appendChild(cv); cont.appendChild(caja);
+      // enlaces del PDF (evidencia fotográfica, anexos, QR…): se ponen encima de la hoja para que se puedan tocar como en el PDF
+      try{ const vc = pg.getViewport({scale: 1}), [, , W, H] = vc.viewBox;
+        (await pg.getAnnotations()).filter(a => a.subtype === "Link" && a.url).forEach(a => {
+          const [x1, y1, x2, y2] = a.rect, l = document.createElement("a");
+          l.href = a.url; l.className = "pv-link"; l.title = a.url;
+          if(!/\/Validar\//.test(a.url)) { l.target = "_blank"; l.rel = "noopener"; }   // los del portal (fotos, anexos) se abren aquí mismo
+          Object.assign(l.style, {left: (Math.min(x1,x2)/W*100)+"%", top: ((H-Math.max(y1,y2))/H*100)+"%", width: (Math.abs(x2-x1)/W*100)+"%", height: (Math.abs(y2-y1)/H*100)+"%"});
+          caja.appendChild(l); }); }catch(e){}
+      if(n > 1){ const t = document.createElement("div"); t.className = "pv-pn"; t.textContent = "Hoja " + p + " de " + n; cont.appendChild(t); }
       await pg.render({canvasContext: cv.getContext("2d"), viewport: vp}).promise;
     }
   };
